@@ -8,7 +8,7 @@ The whole thing is a seamless 32-second loop, applied to every monitor, plus a 9
 
 <p align="center"><img src="docs/media/preview.webp" alt="Preview: a 911 Targa 4 GTS on a coast road at dusk after rain" width="800"></p>
 
-<!-- VIDEO -->
+https://github.com/user-attachments/assets/5fec76a0-9aa2-4e97-9fd0-a8b758823ec8
 
 > This is a real result of the skill pack: a 2027 Porsche 911 Targa 4 GTS in Viola Metallic, rendered at
 > 2560x1440, 30 fps. The full-size video and a ready-to-use Lively wallpaper are on the

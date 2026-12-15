@@ -6,7 +6,7 @@
 
 <p align="center"><img src="docs/media/preview.webp" alt="動態預覽：雨後黃昏海岸公路上的 911 Targa 4 GTS" width="800"></p>
 
-<!-- VIDEO -->
+https://github.com/user-attachments/assets/5fec76a0-9aa2-4e97-9fd0-a8b758823ec8
 
 > 上面是本套 skill 實際做出的成品（2027 Porsche 911 Targa 4 GTS，Viola Metallic），2560×1440、30 fps。完整影片與可直接套用的 Lively 桌布在 [Releases](https://github.com/hlps100239/LiveWallpaper/releases) 下載。
 
