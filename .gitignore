@@ -1,0 +1,8 @@
+# renders and heavy files never belong in the repo
+*.blend
+*.blend1
+**/frames*/
+**/logs/
+**/tests/
+**/assets/
+__pycache__/

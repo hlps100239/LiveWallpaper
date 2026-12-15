@@ -1,0 +1,15 @@
+{
+  "name": "livewallpaper",
+  "description": "Live Wallpaper 3D: Claude Code skills that make photoreal 3D car live wallpapers with Blender Cycles and Lively Wallpaper.",
+  "owner": {
+    "name": "hlps100239",
+    "url": "https://github.com/hlps100239"
+  },
+  "plugins": [
+    {
+      "name": "live-wallpaper",
+      "source": "./",
+      "description": "Photoreal 3D car live wallpapers with Blender Cycles and Lively Wallpaper."
+    }
+  ]
+}

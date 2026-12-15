@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3D Live Wallpaper</title>
+  <style>
+    html, body, video { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { background: #05060a; }
+    video { display: block; object-fit: cover; }
+  </style>
+</head>
+<body>
+  <video src="wallpaper.mp4" aria-label="3D live wallpaper" autoplay playsinline loop muted></video>
+  <script>
+    const player = document.querySelector("video");
+    let pausedByLively = false;
+    function updatePlayback() {
+      if (pausedByLively || document.hidden) player.pause();
+      else player.play().catch(() => {});
+    }
+    document.addEventListener("visibilitychange", updatePlayback);
+    window.livelyWallpaperPlaybackChanged = (event) => {
+      const state = typeof event === "string" ? JSON.parse(event) : event;
+      if (typeof state?.IsPaused === "boolean") {
+        pausedByLively = state.IsPaused;
+        updatePlayback();
+      }
+    };
+  </script>
+</body>
+</html>
