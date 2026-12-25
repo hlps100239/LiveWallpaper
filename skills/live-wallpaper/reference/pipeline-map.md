@@ -67,20 +67,25 @@ sh render_v.sh                                 frames_v/ + ../phone/wallpaper-9x
 | `targa_bar`, `headlights` | Gloss-black Targa hoop with beads; emissive matrix LED faces [model selectors] |
 | `axle_of(P, name)` | Wheel axle from a sidewall plane fit + tread circle fit (generic) |
 | `keep_world` | Re-parent keeping the world transform (generic) |
+| `face_data(o, M)` | Centre and material name of every face, for selecting faces by position (generic) |
+| `split_wheels(car, objs, tyre, rolling, hub_only)` | Cuts four wheel objects out of a model that is split by material only (generic; not called for the reference car) |
 | `WHEEL_N, WHEEL_PULL, pull_wheel` | Slide the steering wheel along its column for the driver's reach [model] |
 | `add_driver(car)` | Links `driver.blend` objects under the car frame (generic) |
+| `driver_top`, `head_clearance` | Top of the driver's head, and its gap to the headliner; `add_driver` warns below 2 cm (generic) |
 | `build_car(rig, car_x, v, t, frames)` | Import, orient, scale, apply all of the above, pin calipers, spin wheels about their own axles |
 
 `decals.py` draws the side stripe and plate textures from measurements of the spec photo [model, needs opencv].
-`inspect_car.py`, `inspect_mat.py`, `ortho_car.py`, `preview_car.py`: probes for a new model (objects, bounding
-boxes, materials, orthographic and preview renders). Set `CAR_GLB` to point them at another file.
+`inspect_car.py` (objects, bounding boxes, hierarchy) and `probe.py` (every material in red from three sides, or one
+view with `VIEW`, `ORTHO`, `HIDE`, `COL`): probes for a new model. Set `CAR_GLB` to point them at another file, and
+`LENGTH` / `FLIP` to normalise it.
 
 ## driver.py and hair.py: the driver
 
 | Name | What it does |
 | --- | --- |
 | `MODEL` | `assets/human/eric/eric.glb` (RenderPeople "Eric Rigged 001") |
-| `H_POINT, TRUNK_TILT, WHEEL_C, WHEEL_R, ANKLE_L, ANKLE_R` | Seat and controls of the car, in car-local metres [model] |
+| `H_POINT, TRUNK_TILT, WHEEL_C, WHEEL_N, WHEEL_R, ANKLE_L, ANKLE_R, ANCHOR_UP` | Seat, controls and upper belt anchor, in car-local metres [model] |
+| `DRIVER_SCALE` (env) | Shrinks the driver when his head meets the roof (1.0 = 1.86 m) |
 | Import block | Applies the imported pose as rest, cm -> m, removes stray meshes |
 | `grip_frame`, `wrist_angles`, grip search | Chooses each hand's grip on the rim for natural wrist angles; fingers wrap the rim joint by joint |
 | Sunglasses, seatbelt (`belt_path`, `ribbon`), optional watch (`WATCH=1`) | Accessories modelled in code |
@@ -97,4 +102,6 @@ lens shift 0.07 so the car sits below centre. `VCHECK=1` prints how much of the 
 ## QA scripts
 
 `tests_closeup.py` (driver and cabin close-ups), `tests_mirror.py` (mirror reflections), `tests_shore.py` (shore
-close-up; env FRAME, OUT). Run them with `-P gpu.py -P tests_x.py` on `scene.blend`.
+close-up; env FRAME, OUT). Run them with `-P gpu.py -P tests_x.py` on `scene.blend`. The first two aim themselves at
+the driver's head and at the `MirrorGlass` faces, so they need no new coordinates for another car. `studio.py` renders
+the car alone; `REF598=1` adds the reference car's spec-photo angle.

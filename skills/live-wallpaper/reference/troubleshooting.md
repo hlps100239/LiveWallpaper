@@ -79,7 +79,7 @@ Two renders of the same frame (frame 10 vs frame 970) should give about 0.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `UnicodeEncodeError` (cp950 etc.) printing from Python | Console code page | `PYTHONIOENCODING=utf-8`; open JSON with `encoding="utf-8"` |
+| `UnicodeEncodeError` (cp950 etc.) printing from Python | Console code page | `PYTHONIOENCODING=utf-8` (ignored under `python -I`: call `sys.stdout.reconfigure(encoding="utf-8")` instead); open JSON with `encoding="utf-8"` |
 | Downloaded file names end in `_` | Job list written with `\r\n` | Write files with `newline="\n"` |
 | Git Bash `tar` cannot open a zip | GNU tar | Use `C:\Windows\System32\tar.exe` |
 | Blender Python lacks scipy, cv2, PIL | Bundled Python | Use mathutils (KDTree, BVHTree) and numpy inside Blender; do image work with ffmpeg |

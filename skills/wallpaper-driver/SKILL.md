@@ -44,9 +44,16 @@ scan to match.
 | `WHEEL_C`, `WHEEL_N`, `WHEEL_R` | (-0.35, 0.255, 0.765) + pull, normal (0, -0.964, 0.266), 0.17 m | Steering wheel centre, rim plane normal, rim radius |
 | `WHEEL_PULL` | 0.05 | Must equal `car.py`'s `WHEEL_PULL`: the wheel is slid out on its column for the arm reach |
 | `ANKLE_L`, `ANKLE_R` | (-0.47, 0.50, 0.19), (-0.24, 0.47, 0.20) | Left foot on the dead pedal, right on the throttle |
+| `ANCHOR_UP` | (-0.70, -0.52, 0.96) | Upper seatbelt anchor on the B-pillar |
+| `DRIVER_SCALE` (env) | 1.0 | Eric is 1.86 m tall; below 1 for a low roof |
 
-For a new car, measure these from the car model: render a top and side orthographic view of the cabin
-(`ortho_car.py`). The driver's arms are about 0.50 m long. If IK cannot reach the rim with bent elbows, pull the wheel.
+For a new car, measure these from the car model: render a top and side orthographic view of the cabin (`probe.py` with
+`VIEW`, `ORTHO` and `HIDE`, see its docstring). The driver's arms are about 0.50 m long. If IK cannot reach the rim with
+bent elbows, pull the wheel. The elbow and knee hints move with `H_POINT`.
+
+**Closed roof:** the reference car is open, so a coupe can put his head through the headliner. `car.py` prints the gap when
+it links the driver, and warns below 2 cm. Lower `H_POINT` z, then raise `TRUNK_TILT`, then set `DRIVER_SCALE`. (The M4 coupe
+test needed 18° and 0.95 for a 2.4 cm gap.)
 
 ## 4. Hands and wrists
 
@@ -61,7 +68,10 @@ For a new car, measure these from the car model: render a top and side orthograp
 
 ## 5. Accessories
 
-- **Sunglasses:** modelled from the eye positions (superellipse lenses, frame tube).
+- **Sunglasses:** modelled from the eye positions (superellipse lenses, frame tube). The lens centres sit wider than the
+  eyes, to leave a 17 mm bridge, and the script slides the frame forward until it clears the skin. Check the printed
+  `sunglasses: skin gap` (it should end at 2.5 mm) and the `face` close-up: a frame sunk into the brow looks like stray
+  drops between the lenses.
 - **Seatbelt (3-point):** a ribbon from the upper anchor across the chest to the buckle and across the lap. Find the
   body surface by casting back along the belt direction from 40 cm out, ignoring hits above shoulder height + 5 cm
   (the head, cap brims and unreliable scan normals pulled the belt inside the body).

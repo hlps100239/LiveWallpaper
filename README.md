@@ -115,7 +115,7 @@ https://github.com/user-attachments/assets/5fec76a0-9aa2-4e97-9fd0-a8b758823ec8
 
 ## 常見問題
 
-**可以做其他車嗎？** 可以。Sketchfab 上找得到的車模都能用；`wallpaper-car` 會教 Claude 怎麼檢查新車模、找出車漆、玻璃、輪框、鏡子等材質，改成你的規格。
+**可以做其他車嗎？** 可以。Sketchfab 上找得到的車模都能用；`wallpaper-car` 會教 Claude 怎麼檢查新車模、找出車漆、玻璃、輪框、鏡子等材質，改成你的規格。我們用一台 BMW M4（G82）從空資料夾實測過一次：Claude 只靠這份 skill 就做到測試圖，實際工作約一小時，另外還有等下載和等回覆的時間；過程中遇到的問題已在 v1.0.1 修正。最花工夫的是車子本身，因為每個車模的零件命名和切法都不一樣。
 
 **沒有 NVIDIA 顯示卡？** `gpu.py` 會自動選 CUDA / HIP（AMD）/ Metal（Apple）/ oneAPI（Intel），都沒有就用 CPU（很慢，可先降解析度或取樣數做草稿）。
 

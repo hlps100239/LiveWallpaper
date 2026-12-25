@@ -134,7 +134,10 @@ should move".
 ## FAQ
 
 **Other cars?** Yes. Any car model you can find on Sketchfab. `wallpaper-car` teaches Claude to inspect a new model
-and find its paint, glass, wheels and mirrors, then match your spec.
+and find its paint, glass, wheels and mirrors, then match your spec. This was tested once from an empty folder with a
+BMW M4 (G82): Claude reached test stills using only this skill, in about an hour of work plus the waits for
+downloads and answers. The problems it met are fixed in v1.0.1. Expect the car to need the most attention: every
+model names and splits its parts differently.
 
 **No NVIDIA card?** `gpu.py` picks CUDA, HIP (AMD), Metal (Apple) or oneAPI (Intel), else the CPU (slow; draft at
 lower resolution or samples first).

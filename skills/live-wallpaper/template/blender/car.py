@@ -13,6 +13,7 @@ import bpy
 import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 GLB = Path(__file__).parent.parent / "assets" / "model" / "car.glb"
 DECALS = Path(__file__).parent.parent / "assets" / "decals"       # drawn by decals.py
@@ -639,6 +640,82 @@ def headlights(car, objs):
     print("headlight faces", n)
 
 
+WHEEL_NAMES = {"3DWheel Front L": (-1, 1), "3DWheel Front R": (1, 1), "3DWheel Rear L": (-1, -1), "3DWheel Rear R": (1, -1)}
+
+
+def face_data(o, M):
+    """Face centres (transformed by M) and the material name of every face of mesh object o, as numpy arrays."""
+    n = len(o.data.polygons)
+    c = np.empty(n * 3)
+    o.data.polygons.foreach_get("center", c)
+    mi = np.empty(n, np.int32)
+    o.data.polygons.foreach_get("material_index", mi)
+    M = np.array(M)
+    names = np.array([s.material.name if s.material else "" for s in o.material_slots] or [""])
+    return c.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3], names[mi]
+
+
+def split_wheels(car, objs, tyre, rolling, hub_only=()):
+    """For models whose four wheels come merged (FBX exports cut per material, 65k-vertex chunks): build one object
+    per wheel, named like the reference model's wheel nodes (WHEEL_NAMES) so build_car's spin code runs unchanged.
+    tyre: the tyre material; its faces fix each wheel's centre and radius (one wheel per x/y quadrant).
+    rolling: every material that turns with the wheel, tyre included. Mirrored models often use a second rim
+    material on one diagonal (FL+RR vs FR+RL): probe both sides before leaving one out.
+    hub_only: rolling materials that also occur off the wheel (a logo on rim and caliper alike); they count only
+    within 12 cm of the wheel centre. Calipers, caliper bolts, pads and shields stay with the body.
+    Call it after the car is oriented and parented to `car`; check that all four wheels get the same face count."""
+    inv = car.matrix_world.inverted()
+    meshes = [o for o in objs if o.type == "MESH"]
+    data = {o: face_data(o, inv @ o.matrix_world) for o in meshes}
+    tc = np.vstack([c[m == tyre] for c, m in data.values()])
+    cyl = {}
+    for name, (sx, sy) in WHEEL_NAMES.items():
+        q = tc[(np.sign(tc[:, 0]) == sx) & (np.sign(tc[:, 1]) == sy)]
+        lo, hi = q.min(0), q.max(0)
+        x0, x1 = (lo[0] - 0.01, hi[0] + 0.06) if sx < 0 else (lo[0] - 0.06, hi[0] + 0.01)   # 6 cm inboard: hub
+        cyl[name] = ((lo + hi) / 2, (hi[2] - lo[2]) / 2 + 0.012, x0, x1)
+    pieces = {name: [] for name in WHEEL_NAMES}
+    for o in meshes:
+        for name, (cen, r, x0, x1) in cyl.items():
+            c, m = data[o]
+            d = np.hypot(c[:, 1] - cen[1], c[:, 2] - cen[2])
+            sel = np.isin(m, list(rolling)) & (d < r) & (c[:, 0] > x0) & (c[:, 0] < x1) & \
+                (~np.isin(m, list(hub_only)) | (d < 0.12))
+            if not sel.any():
+                continue
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bm.faces.ensure_lookup_table()
+            for f in bm.faces:
+                f.select_set(False)
+            for i in np.flatnonzero(sel):
+                bm.faces[int(i)].select_set(True)
+            bm.to_mesh(o.data)
+            bm.free()
+            before = set(bpy.data.objects)
+            bpy.ops.object.select_all(action="DESELECT")
+            o.select_set(True)
+            bpy.context.view_layer.objects.active = o
+            with bpy.context.temp_override(active_object=o, object=o, selected_objects=[o], selected_editable_objects=[o]):
+                bpy.ops.object.mode_set(mode="EDIT")
+                bpy.ops.mesh.separate(type="SELECTED")
+                bpy.ops.object.mode_set(mode="OBJECT")
+            pieces[name] += [x for x in bpy.data.objects if x not in before]
+            data[o] = face_data(o, inv @ o.matrix_world)               # o lost those faces
+    out = []
+    for name, ps in pieces.items():
+        bpy.ops.object.select_all(action="DESELECT")
+        for x in ps:
+            x.select_set(True)
+        bpy.context.view_layer.objects.active = ps[0]
+        with bpy.context.temp_override(active_object=ps[0], object=ps[0], selected_objects=ps, selected_editable_objects=ps):
+            bpy.ops.object.join()
+        ps[0].name = name
+        out.append(ps[0])
+        print(f"{name}: {len(ps)} pieces, {len(ps[0].data.polygons)} faces")
+    return out
+
+
 def axle_of(P, name):
     """True axle of a wheel mesh (points in the car frame; the wheels carry 1-1.5 deg of modelled camber): the
     outer tyre sidewall is a surface of revolution, so the normal of a plane fitted to an annulus of it is the
@@ -738,6 +815,65 @@ def add_driver(car):
         o.parent = car
         o.matrix_parent_inverse = Matrix()
     print("driver:", len(dst.objects), "objects")
+    head_clearance(car, list(dst.objects))
+
+
+def driver_top(objs):
+    """Highest point of the seated driver, hair strands included, in world coordinates."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    best = None
+    for o in objs:
+        if o.hide_render or o.type not in ("MESH", "CURVES"):
+            continue
+        e = o.evaluated_get(dg)
+        if o.type == "MESH":
+            me = e.to_mesh()
+            co = np.empty(len(me.vertices) * 3)
+            me.vertices.foreach_get("co", co)
+            e.to_mesh_clear()
+        else:
+            pos = e.data.attributes["position"].data
+            co = np.empty(len(pos) * 3)
+            pos.foreach_get("vector", co)
+        if not len(co):
+            continue
+        M = np.array(e.matrix_world)
+        w = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+        i = int(np.argmax(w[:, 2]))
+        if best is None or w[i, 2] > best.z:
+            best = Vector(w[i])
+    return best
+
+
+def head_clearance(car, drv):
+    """Gap between the top of the driver's head (hair included) and the headliner: a ray straight up from 25 cm
+    below the head top, against the car's meshes only.  A hard-top car with a different seat can push the head
+    through the roof while every IK target still reports 0 miss.  Negative = through the roof; no hit = open top."""
+    top = driver_top(drv)
+    if top is None:
+        return
+    dg = bpy.context.evaluated_depsgraph_get()
+    origin, liner = top - Vector((0, 0, 0.25)), None
+    for o in car.children_recursive:
+        if o.type != "MESH" or o in drv:
+            continue
+        bb = [o.matrix_world @ Vector(c) for c in o.bound_box]
+        if not (min(p.x for p in bb) <= top.x <= max(p.x for p in bb) and min(p.y for p in bb) <= top.y <= max(p.y for p in bb)
+                and max(p.z for p in bb) > origin.z):
+            continue
+        Mi = o.matrix_world.inverted()
+        hit = BVHTree.FromObject(o, dg).ray_cast(Mi @ origin, (Mi.to_3x3() @ Vector((0, 0, 1))).normalized())[0]
+        if hit is not None:
+            z = (o.matrix_world @ hit).z
+            liner = z if liner is None else min(liner, z)
+    if liner is None:
+        print(f"driver head clearance: open above (head top z {top.z:.3f})")
+        return
+    gap = liner - top.z
+    print(f"driver head clearance {100 * gap:+.1f} cm (head top z {top.z:.3f}, headliner z {liner:.3f})")
+    if gap < 0.02:
+        print("WARNING: the driver's head touches or pokes through the roof. In driver.py lower H_POINT z, lean back "
+              "(TRUNK_TILT) or set DRIVER_SCALE below 1, then rebuild driver.blend and scene.blend.")
 
 
 def build_car(rig, car_x, v, t, frames):

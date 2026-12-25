@@ -19,9 +19,16 @@ below is how they were found.
   - a modelled interior, real glass and separate calipers;
   - PBR materials;
   - correct proportions.
+- Compare candidates without signing in through the public search API:
+  `https://api.sketchfab.com/v3/search?type=models&downloadable=true&count=24&q=<words>` gives each model's `name`,
+  `user.username`, `license.label`, `faceCount`, `thumbnails`, `viewerUrl`, `description` and, for most models,
+  `archives.glb.size` and `textureMaxResolution`. When the size is missing, read it in the download dialog.
 - Licence: CC BY or CC BY-NC(-SA) is fine for a personal wallpaper. The wallpaper inherits NC and SA, so state it in the
-  credits. Avoid ripped game assets.
-- The user downloads it in their own signed-in browser as "glTF Binary (.glb)". Save it as `assets/model/car.glb`.
+  credits. Read the description: if it says the model was extracted from or "based on" a game model, tell the owner
+  that the uploader may not hold the rights, and prefer a model built from scratch. (The reference 911's internal
+  object names contain "RewardRecycled", a hint that it may come from a game too.)
+- The user downloads it in their own signed-in browser as "glTF Binary (.glb)". Find the new file as
+  `wallpaper-setup` §4 says (Downloads or Desktop, newest, whole) and copy it to `assets/model/car.glb`.
 - Ask the owner for the spec sheet or configurator PDF. Render its images to PNG and keep them in `assets/ref/`. They are the
   ground truth for paint, wheels, badges, lights and interior.
 
@@ -29,14 +36,22 @@ below is how they were found.
 
 ```sh
 CAR_GLB=assets/model/car.glb "$BLENDER" -b -P blender/inspect_car.py   # objects, hierarchy, bounding box, scale
-"$BLENDER" -b -P blender/inspect_mat.py                                # materials, textures, metallic/roughness
-"$BLENDER" -b -P blender/ortho_car.py                                  # orthographic views
-"$BLENDER" -b -P blender/gpu.py -P blender/preview_car.py              # a quick lit preview
+LENGTH=4.794 "$BLENDER" -b -P blender/probe.py                          # every material in red, 3 views each
+LENGTH=4.794 VIEW="-6,0,0.7;0,0,0.7" ORTHO=5.2 "$BLENDER" -b -P blender/probe.py   # one view (see the docstring)
 ```
 
-Material names lie: in the reference model `gtsphong2` was the caliper face, and the brake disc lived inside the wheel
-atlas. To find what is what, render with one material at a time in a flat false colour, or select faces by UV
-island and render them. Write each finding as a comment next to its selector.
+`probe.py` normalises the model (the spec's length, nose to +y, wheels on z 0) and prints every material's face
+count, box and textures in that car frame; `car.py` must import with the same scale and flip, so the probe's
+coordinates are `car.py`'s. Material names lie (`Material.024`, or `gtsphong2` for a caliper face), so look at the
+red-material sweep in `tests/probe/` and write each finding as a comment next to its selector.
+- Mirrored models often use two materials for one part, one per diagonal or side (the M4 test: rims FL+RR in one,
+  FR+RL in another). Probe both sides before deleting a material as a duplicate.
+- One material can also cover parts that need different treatment (the M4: the headlight material was on the door
+  pulls, mirror indicators and interior mirror; the dark side-window glass was on the windscreen). Split such a
+  material by position with `face_data` before making it glow or tinting it.
+- If the four wheels are not separate objects (FBX exports cut per material), call
+  `split_wheels(car, objs, tyre, rolling, hub_only)` after orienting the car; it names them like the reference wheel
+  nodes, so the spin code runs unchanged. All four must report the same face count.
 
 ## 3. Adapt `car.py`
 

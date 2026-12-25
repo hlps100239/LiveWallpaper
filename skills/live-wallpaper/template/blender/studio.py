@@ -1,5 +1,6 @@
 """Studio views of the car at the configurator angles, for checking against the PDF renders.
-blender -b scene.blend -P gpu.py -P studio.py   (writes tests/studio/*.png)"""
+blender -b scene.blend -P gpu.py -P studio.py   (writes tests/studio/*.png; VIEWS=side,top picks views)
+Car-agnostic: the views are in the car frame. REF598=1 adds the reference car's spec-photo camera."""
 import math
 import os
 import bpy
@@ -18,7 +19,6 @@ for ob in sc.objects:                                   # everything under the c
             ob.hide_render = False
             break
         p = p.parent
-bpy.data.objects["Rain"].hide_render = True
 w = sc.world.node_tree
 bg = w.nodes["Background"]
 for l in list(bg.inputs["Color"].links):
@@ -62,13 +62,15 @@ views = {   # name: (camera pos in car frame, look-at in car frame, lens)
     "rear": ((0.0, -6.5, 0.9), (0, -2.0, 0.6), 50),
     "rwheel": ((3.0, 1.6, 0.55), (0.85, 1.25, 0.36), 50),
 }
-# ref598: the PDF side render's camera (right flank, ~15 m away, long lens), solved from its wheel centres
-inv = C.inverted()
-(_, yr, zr), (_, yf, _) = (inv @ bpy.data.objects[n].matrix_world.translation for n in ("3DWheel Rear L", "3DWheel Front L"))
-kpx = (1419.0 - 518.5) / (yf - yr)                                  # px per metre at the near flank
-D = 15.2
-views["ref598"] = ((0.9 + D, (yr + yf) / 2 - (968.75 - 960) / kpx, zr + (644.5 - 540) / kpx),
-                   (0.0, (yr + yf) / 2 - (968.75 - 960) / kpx, zr + (644.5 - 540) / kpx), kpx * D / 1920 * 36)
+# ref598 [model]: the reference car's PDF side render (page 598) solved from its wheel centres in that image (px).
+# For another car, measure the wheel centres in your own spec side view and replace the pixel numbers, or set VIEWS.
+if os.environ.get("REF598") == "1":
+    inv = C.inverted()
+    (_, yr, zr), (_, yf, _) = (inv @ bpy.data.objects[n].matrix_world.translation for n in ("3DWheel Rear L", "3DWheel Front L"))
+    kpx = (1419.0 - 518.5) / (yf - yr)                              # px per metre at the near flank
+    D = 15.2
+    views["ref598"] = ((0.9 + D, (yr + yf) / 2 - (968.75 - 960) / kpx, zr + (644.5 - 540) / kpx),
+                       (0.0, (yr + yf) / 2 - (968.75 - 960) / kpx, zr + (644.5 - 540) / kpx), kpx * D / 1920 * 36)
 out = bpy.path.abspath("//tests/studio/")
 only = os.environ.get("VIEWS")
 for name, (pos, at, lens) in views.items():

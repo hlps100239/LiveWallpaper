@@ -18,9 +18,11 @@ MODEL = HERE.parent / "assets" / "human" / "eric" / "eric.glb"
 SUNGLASSES = os.environ.get("SUNGLASSES", "1") == "1"
 WATCH = os.environ.get("WATCH", "0") == "1"           # the scan's cuffs cover the wrist: no room for a watch
 
-# cabin, car-local metres (measured from the model: seat, wheel rim, footwell)
+# cabin, car-local metres (measured from the model: seat, wheel rim, footwell) [model: redo all of these per car]
 H_POINT = Vector((-0.36, -0.27, 0.395))             # hip-joint centre on the cushion
 TRUNK_TILT = 6.0                                     # deg the trunk leans back, shoulders on the backrest
+DRIVER_SCALE = float(os.environ.get("DRIVER_SCALE", "1.0"))   # Eric is 1.86 m; < 1 if his head meets the roof
+ANCHOR_UP = Vector((-0.70, -0.52, 0.96))             # upper seatbelt anchor on the B-pillar
 WHEEL_N = Vector((0.0, -0.964, 0.266)).normalized()  # rim plane normal, toward the driver
 WHEEL_PULL = 0.05                                    # car.py pulls the wheel this far out on its column (reach adj.)
 WHEEL_C = Vector((-0.35, 0.255, 0.765)) + WHEEL_N * WHEEL_PULL
@@ -71,7 +73,7 @@ bpy.ops.object.mode_set(mode="OBJECT")
 for o in (rig, scan):                                # centimetres -> metres, no parents
     mw = o.matrix_world.copy()
     o.parent = None
-    o.matrix_world = Matrix.Scale(0.01, 4) @ mw
+    o.matrix_world = Matrix.Scale(0.01 * DRIVER_SCALE, 4) @ mw
 for o in [o for o in bpy.data.objects if o.type == "EMPTY"]:
     bpy.data.objects.remove(o)
 VL.update()
@@ -197,8 +199,10 @@ def wrist_angles(s, F):
 
 
 cons = {}
-for bone, pole in (("lowerarm_l", Vector((-0.75, -0.2, 0.45))), ("lowerarm_r", Vector((0.05, -0.2, 0.45))),
-                   ("lowerleg_l", Vector((-0.50, 0.6, 1.2))), ("lowerleg_r", Vector((-0.20, 0.6, 1.2)))):
+for bone, pole in (("lowerarm_l", H_POINT + Vector((-0.39, 0.07, 0.055))),     # poles ride with the seat
+                   ("lowerarm_r", H_POINT + Vector((0.41, 0.07, 0.055))),
+                   ("lowerleg_l", H_POINT + Vector((-0.14, 0.87, 0.805))),
+                   ("lowerleg_r", H_POINT + Vector((0.16, 0.87, 0.805)))):
     c = pb(bone).constraints.new("IK")
     e1, e2 = link(bpy.data.objects.new("T", None)), link(bpy.data.objects.new("P", None))
     e2.location = pole
@@ -391,8 +395,9 @@ print("eyes", eL, eR, "head verts", len(head))
 # ================================================================= sunglasses
 lens_m = mat("SunLens", (0.006, 0.008, 0.012), 0.03, 0.0, **{"Coat Weight": 1.0, "Coat Roughness": 0.0})
 frame_m = mat("SunFrame", (0.008, 0.008, 0.009), 0.25, 0.0, **{"Coat Weight": 0.6, "Coat Roughness": 0.05})
-side_w = np.abs(head[(np.abs(head[:, 2]) < 0.012) & (head[:, 1] < -0.01) & (head[:, 1] > -0.07)][:, 0]).max()
+temple_x = head[(np.abs(head[:, 2]) < 0.012) & (head[:, 1] < -0.01) & (head[:, 1] > -0.07)][:, 0]
 W, Hh, EXP, YAW = 0.054, 0.043, 2.8, math.radians(9)
+BRIDGE = 0.017                                       # gap between the lenses: their centres sit wider than the eyes
 
 
 def superellipse(n, w, h, e):
@@ -404,15 +409,45 @@ def superellipse(n, w, h, e):
     return pts
 
 
-def lens_frame(eye, sign):
+def lens_frame(sign, push=0.0):
     lx = (rgt * math.cos(YAW) + fwd * math.sin(YAW) * sign)   # sign +1 left lens, -1 right lens
-    c = eye + fwd * 0.027 + u * 0.003
+    c = O - rgt * sign * (W + BRIDGE) / 2 + fwd * (0.027 + push) + u * 0.003
     return c, lx.normalized(), u
 
 
+def rim_points(sign, push=0.0):
+    c, lx, lz = lens_frame(sign, push)
+    return [c + lx * x + lz * y - (lz.cross(lx)) * 0.004 * ((x / (W / 2 + 0.001)) ** 2)
+            for x, y in superellipse(40, W + 0.002, Hh + 0.002, EXP)]
+
+
+def bridge_points(push=0.0):
+    (cl, lxl, _), (cr, lxr, _) = lens_frame(1, push), lens_frame(-1, push)
+    a, b = cl + lxl * (W / 2) + u * (Hh * 0.25), cr - lxr * (W / 2) + u * (Hh * 0.25)
+    return [a.lerp(b, k / 8) + (u * 0.004 + fwd * 0.002) * (1 - (k / 4 - 1) ** 2) for k in range(9)]
+
+
+# slide the glasses forward until the rims and the bridge clear the skin (they used to sink into the brow)
+face = BVHTree.FromPolygons([Vector(v) for v in bw], [tuple(q.vertices) for q in scan.data.polygons])
+
+
+def skin_gap(push):                                  # smallest distance of the frame in front of the face
+    g = []
+    for q in rim_points(1, push) + rim_points(-1, push) + bridge_points(push):
+        hit = face.ray_cast(q + fwd * 0.10, -fwd, 0.20)[0]
+        if hit:
+            g.append((q - hit).dot(fwd))
+    return min(g)
+
+
+PUSH = max(0.0, 0.0025 - skin_gap(0.0))              # 1.7 mm tube + 0.8 mm air
+print("sunglasses: skin gap", round(skin_gap(0.0) * 1000, 1), "mm, pushed", round(PUSH * 1000, 1), "mm ->",
+      round(skin_gap(PUSH) * 1000, 1), "mm")
+
+
 rims = []
-for eye, sign in ((eL, 1), (eR, -1)):
-    c, lx, lz = lens_frame(eye, sign)
+for sign in (1, -1):
+    c, lx, lz = lens_frame(sign, PUSH)
     bm = bmesh.new()
     vs = [bm.verts.new(c + lx * x + lz * y - (lz.cross(lx)) * 0.004 * ((x / (W / 2)) ** 2))
           for x, y in superellipse(40, W, Hh, EXP)]
@@ -420,8 +455,7 @@ for eye, sign in ((eL, 1), (eR, -1)):
     bm.normal_update()
     o = obj_from_bm("Driver_Lens", bm, lens_m)
     o.modifiers.new("Thick", "SOLIDIFY").thickness = 0.0018
-    rims.append([c + lx * x + lz * y - (lz.cross(lx)) * 0.004 * ((x / (W / 2 + 0.002)) ** 2)
-                 for x, y in superellipse(40, W + 0.004, Hh + 0.004, EXP)])
+    rims.append(rim_points(sign, PUSH))
 
 
 def tube(name, pts, radius, material, cyclic=False):
@@ -441,13 +475,12 @@ def tube(name, pts, radius, material, cyclic=False):
 
 for i, r in enumerate(rims):
     tube(f"Driver_SunRim{i}", r, 0.0017, frame_m, cyclic=True)
-cL, lxL, _ = lens_frame(eL, 1)
-cR, lxR, _ = lens_frame(eR, -1)
-inL, inR = cL + lxL * (W / 2) + u * (Hh * 0.25), cR - lxR * (W / 2) + u * (Hh * 0.25)
-tube("Driver_SunBridge", [inL, (inL + inR) / 2 + u * 0.004 + fwd * 0.002, inR], 0.0016, frame_m)
+cL, lxL, _ = lens_frame(1, PUSH)
+cR, lxR, _ = lens_frame(-1, PUSH)
+tube("Driver_SunBridge", bridge_points(PUSH), 0.0016, frame_m)
 for c, lx, sgn in ((cL, lxL, -1), (cR, lxR, 1)):
     hinge = c + lx * sgn * (W / 2 + 0.002) + u * (Hh * 0.28)
-    xs = sgn * (side_w + 0.005)
+    xs = sgn * ((temple_x * sgn).max() + 0.003)        # each side on its own: heads are not symmetric
     pts = [hinge]
     for dy, dz in ((-0.020, -0.000), (-0.050, -0.002), (-0.080, -0.004), (-0.098, -0.010), (-0.108, -0.024)):
         p = O + rgt * xs + fwd * dy + u * (0.006 + dz)
@@ -679,7 +712,6 @@ def ribbon(name, path, half=0.024):
 
 shoulder_top = J["upperarm_l"] * 0.55 + J["neck_01"] * 0.45 + u * 0.03
 BUCKLE = Vector((J["thigh_r"].x + 0.10, J["thigh_r"].y - 0.02, J["thigh_r"].z + 0.02))
-ANCHOR_UP = Vector((-0.70, -0.52, 0.96))
 ANCHOR_LO = Vector((J["thigh_l"].x - 0.17, J["thigh_l"].y - 0.10, J["thigh_l"].z - 0.04))
 chest_look = lambda p: Vector((0, 1, 0.25)).lerp(Vector((0, 0.35, 1)),
                                                  max(0.0, min(1.0, (p.z - (shoulder_top.z - 0.10)) / 0.10)))

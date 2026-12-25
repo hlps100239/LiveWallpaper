@@ -1,7 +1,7 @@
 {
   "name": "live-wallpaper",
   "displayName": "Live Wallpaper 3D",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Photoreal 3D car live wallpapers: a spec-matched car (and optional driver with wind-blown hair) on a seamlessly looping Blender Cycles road scene, rendered, checked, encoded and applied to every screen with Lively Wallpaper, plus a 9:16 phone cut.",
   "author": { "name": "hlps100239", "url": "https://github.com/hlps100239" },
   "homepage": "https://github.com/hlps100239/LiveWallpaper",

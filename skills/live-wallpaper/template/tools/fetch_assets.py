@@ -1,7 +1,7 @@
-"""Download every CC0 Poly Haven asset the coast-road scene uses (about 400 MB) into ../assets/polyhaven/.
+"""Download every CC0 Poly Haven asset the coast-road scene uses (about 330 MB) into ../assets/polyhaven/.
 
   python tools/fetch_assets.py            download (files already complete are skipped, md5-checked)
-  python tools/fetch_assets.py --list     print what would be downloaded
+  python tools/fetch_assets.py --list     print each file, its size and the total, without downloading
 
 The car (assets/model/car.glb) and the driver (assets/human/eric/eric.glb) come from Sketchfab and need the user's
 own Sketchfab login: see the wallpaper-car and wallpaper-driver skills.
@@ -14,6 +14,7 @@ from pathlib import Path
 
 PH = Path(__file__).resolve().parent.parent / "assets" / "polyhaven"
 UA = {"User-Agent": "live-wallpaper-asset-fetch/1.0"}
+TOTAL = [0, 0]                                                            # files, bytes
 
 HDRI = {"qwantani_sunset_puresky": "8k"}                                  # dusk sky with a low sun
 TEXTURES = {"asphalt_02": "4k", "concrete_wall_003": "2k"}                # road, median barrier
@@ -28,9 +29,11 @@ def api(path):
         return json.loads(r.read().decode("utf-8"))
 
 
-def get(url, dest, md5, dry):
+def get(url, dest, md5, size, dry):
+    TOTAL[0] += 1
+    TOTAL[1] += size
     if dry:
-        print(dest.relative_to(PH.parent.parent), url)
+        print(f"{size / 1e6:8.1f} MB  {dest.relative_to(PH.parent.parent)}  {url}")
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists() and hashlib.md5(dest.read_bytes()).hexdigest() == md5:
@@ -50,18 +53,18 @@ def get(url, dest, md5, dry):
 def main(dry):
     for a, res in HDRI.items():
         f = api("files/" + a)["hdri"][res]["hdr"]
-        get(f["url"], PH / a / f"{a}_{res}.hdr", f["md5"], dry)
+        get(f["url"], PH / a / f"{a}_{res}.hdr", f["md5"], f["size"], dry)
     for a, res in TEXTURES.items():
         files = api("files/" + a)
         for m in MAPS:
             f = files[m][res]["jpg"]
-            get(f["url"], PH / a / Path(f["url"]).name, f["md5"], dry)
+            get(f["url"], PH / a / Path(f["url"]).name, f["md5"], f["size"], dry)
     for a in MODELS:
         g = api("files/" + a)["gltf"]["2k"]["gltf"]
-        get(g["url"], PH / a / f"{a}.gltf", g["md5"], dry)          # env.py loads <name>/<name>.gltf
+        get(g["url"], PH / a / f"{a}.gltf", g["md5"], g["size"], dry)          # env.py loads <name>/<name>.gltf
         for rel, v in g.get("include", {}).items():
-            get(v["url"], PH / a / rel, v["md5"], dry)
-    print("ALL DONE", flush=True)
+            get(v["url"], PH / a / rel, v["md5"], v["size"], dry)
+    print(f"{TOTAL[0]} files, {TOTAL[1] / 1e6:.0f} MB", "(--list: nothing downloaded)" if dry else "ALL DONE", flush=True)
 
 
 if __name__ == "__main__":
